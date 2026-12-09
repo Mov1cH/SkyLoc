@@ -1,0 +1,15 @@
+# environnement Python (se recree avec pip install -r requirements.txt)
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# systeme
+.DS_Store
+
+# brouillons
+_to_delete/
+
+# modeles YOLO standard : telecharges automatiquement au premier usage
+yolo11s.pt
+yolo11m.pt
