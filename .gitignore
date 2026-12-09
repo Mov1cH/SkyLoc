@@ -13,3 +13,6 @@ _to_delete/
 # modeles YOLO standard : telecharges automatiquement au premier usage
 yolo11s.pt
 yolo11m.pt
+
+# binaire des tests C du firmware
+skyloc_v2/firmware/stwin_audio/test/test_drone_audio

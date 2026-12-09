@@ -19,15 +19,14 @@ Exemple : `$AUD,128,87,-31.5,182`
 Une ligne mal formée est ignorée. Sans ligne valide pendant 2 s, le PC considère l'audio perdu
 et la fusion continue avec le radar et la caméra seuls.
 
-## Côté carte (à écrire)
+## Côté carte
 
-1. Micro numérique IMP34DT05 (STWIN) en PDM, puis DMA vers PCM 16 kHz.
-2. Fenêtres de 1 s, recouvrement 50 % : mel-spectrogramme (CMSIS-DSP).
-3. Petit CNN int8 (STM32Cube.AI / ST Edge AI) : classes drone / voix / oiseau / vent / ambiant.
-4. `p_drone` = sortie softmax de la classe drone, puis `printf` de la ligne ci-dessus.
+Étape 1, faite : `stwin_audio/` (détection par harmonicité, stabilité et décor appris, sans réseau
+de neurones). Voir `stwin_audio/README.md`.
 
-Avant d'avoir le modèle, un premier firmware peut envoyer `p_drone` calculé à partir de l'énergie
-dans la bande 100 Hz à 2 kHz : la chaîne PC (`python -m skyloc.fusion3 --live`) se teste déjà avec.
+Étape 2, à faire : remplacer le calcul de `p_drone` par un petit CNN int8 (STM32Cube.AI / ST Edge AI)
+sur mel-spectrogramme, entraîné sur vos enregistrements (classes drone / voix / oiseau / vent / ambiant).
+Le protocole ne change pas.
 
 ## Tester la chaîne PC sans carte
 
