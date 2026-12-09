@@ -54,6 +54,51 @@ le reconnaît pas, l'alerte vient de l'audio (« ACOUSTIQUE » dès 10 s) puis d
 Les poids sont des valeurs de départ, à recaler sur des enregistrements réels.
 Pas encore fait : le firmware audio de la carte et le branchement dans `ihm_fusion.py`.
 
+## Signature des hélices : carte distance-vitesse (`skyloc/microdoppler.py`)
+
+Le nuage de points ne montre pas les hélices. La carte distance-vitesse complète de la carte
+(TLV 5), elle, garde toute l'énergie : le bout des pales va bien plus vite que la vitesse max du
+radar, son écho se replie et s'étale sur **tout** l'axe Doppler à la distance du drone. Une
+personne ne s'étale que de ±2,5 m/s autour de sa vitesse (bras, jambes).
+
+L'**indice hélices** de chaque piste mesure cet étalement loin de la vitesse de la cible, en
+dispersions du bruit. C'est une 4ᵉ preuve dans `fusion3.py` : le radar peut reconnaître un drone
+même à hauteur du radar, là où le classement par altitude échoue.
+
+| Profil | Carte | Boucles Doppler | Trame |
+|---|---|---|---|
+| `drone` | non | 64 | 50 ms |
+| `drone_doppler` | oui (128 × 32 cases, 8 Ko) | 32 (−3 dB de signal) | 170 ms (~6/s) |
+
+La trame est allongée automatiquement pour que la carte passe sur la liaison série à 921 600 bauds.
+
+```bash
+python run.py cfg drone_doppler                              # génère configs/drone_doppler.cfg
+python run.py live --profil drone_doppler --record           # direct + enregistrement avec les cartes
+python run.py heatmap enregistrements/session_X.npz --image 0   # indice par piste + image de la carte
+python -m skyloc.fusion3 --live --profil drone_doppler       # fusion avec la preuve hélices
+```
+
+Sur des cartes simulées (bruit gaussien complexe, amplitude en log2 comme la carte) :
+
+| Cible | Indice moyen | 95 % des trames |
+|---|---|---|
+| bruit seul | 0,31 | < 0,56 |
+| personne 20 dB, 1,2 m/s | 0,35 | < 0,67 |
+| personne 30 dB, 2,5 m/s | 0,55 | < 0,98 |
+| drone 17 dB | 1,97 | > 1,73 |
+| drone 14 dB (SNR mesuré le 05/11) | 1,41 | > 1,15 |
+| drone 10 dB | 0,81 | se confond avec une personne |
+
+**Pas encore validé sur la carte.** À faire au premier essai, dans cet ordre :
+1. `python run.py live --profil drone_doppler --record`, une personne qui marche devant le radar.
+   Si le terminal affiche `[CFG] REFUSE`, ou si aucune trame n'arrive, envoyer la ligne refusée.
+2. `python run.py heatmap <fichier> --image 20` : la personne doit apparaître à sa distance, avec
+   une vitesse non nulle. Sinon, l'ordre des cases est inversé : mettre
+   `HEATMAP_DOPPLER_MAJOR = True` dans `microdoppler.py`.
+3. Même enregistrement avec votre drone en vol stationnaire à 2 m, puis 3 m : relever l'indice.
+   Recaler `PROP_LO` / `PROP_HI` dans `fusion3.py` entre les valeurs « personne » et « drone ».
+
 ## Organisation
 
 ```
@@ -68,6 +113,9 @@ skyloc/sim.py            simulateur calé sur les essais réels du 05/11
 skyloc/feasibility.py    portée et précision attendues (calé sur nos mesures)
 skyloc/ui.py             interface
 skyloc/fusion.py         couplage radar <-> caméra (association cadres YOLO / pistes), sans Qt
+skyloc/fusion3.py        fusion radar + hélices + caméra + audio, liaison avec la carte audio
+skyloc/microdoppler.py   carte distance-vitesse (TLV 5) : indice hélices par piste
+firmware/                détecteur audio embarqué (STWIN, PSoC 62S4) et protocole $AUD
 ihm_fusion.py            IHM caméra de ../SkyLock_Humain_Drone + suivi radar v2
 tests/                   tests automatiques
 ```

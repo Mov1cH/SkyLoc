@@ -6,6 +6,8 @@
   python run.py eval  enregistrements/session_X.npz --verite verite.csv   score chiffre
   python run.py sim   --scenario couloir             score sur la simulation (sans carte)
   python run.py cfg   drone                          (re)genere configs/drone.cfg
+  python run.py live  --profil drone_doppler --record  + carte distance-vitesse (helices)
+  python run.py heatmap enregistrements/session_X.npz --image 0   indice helices + image
   python run.py feasibility                          portee / precision attendues
   python run.py ihm   --profil humain                IHM camera iPhone + YOLO couplee au suivi radar
 Options utiles : --roi-x -1.0 1.3 (largeur du couloir : supprime les echos sur les murs)
@@ -19,6 +21,8 @@ import threading
 import time
 
 from skyloc import evaluate, feasibility, pipeline, profiles, radar_config, recording, sim
+
+PROFILE_NAMES = ['humain', 'drone', 'drone_doppler']
 from skyloc import tracker as trk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +101,7 @@ def replay_source(frames, q, stop, speed=1.0):
 def cmd_live_or_replay(a, live):
     from skyloc import ui, uart
     prof = build_profile(a)
+    trk.FRAME_PERIOD = radar_config.design(prof.radar).frame_ms / 1000.0   # 170 ms en drone_doppler
     q, stop = queue.Queue(), threading.Event()
     rec = [] if (live and a.record) else None
     if live:
@@ -162,6 +167,49 @@ def cmd_cfg(a):
     print(f'{cfg_path(prof)}\n{radar_config.summary(radar_config.design(prof.radar))}')
 
 
+def cmd_heatmap(a):
+    """Rejoue un enregistrement fait en profil drone_doppler : indice helices par piste, et image
+    de la carte distance-vitesse d'une trame (pour verifier l'orientation de la carte)."""
+    from skyloc import microdoppler as md
+    frames, meta = recording.load(a.fichier)
+    prof = profiles.get(meta.get('profil', 'drone_doppler'))
+    geo = md.geometry_from_cfg(meta.get('cfg') or radar_config.cfg_text(prof.radar))
+    have = [i for i, f in enumerate(frames) if f.get('heatmap') is not None]
+    print(f'{len(frames)} trames, {len(have)} avec carte distance-vitesse, {geo}')
+    if not have or geo is None:
+        print("pas de carte : enregistrer avec  python run.py live --profil drone_doppler --record")
+        return
+    fp = trk.FRAME_PERIOD = radar_config.design(prof.radar).frame_ms / 1000.0
+    fe, tr = pipeline.Frontend(prof), trk.Tracker(prof)
+    last = -1
+    for f in frames:
+        tr.step(fe.process(f['points'], fp), f['frame'])
+        tracks = [t for t in tr.tracks if t.confirmed]
+        sig = md.track_signatures(f.get('heatmap'), geo, tracks)
+        sec = int(f['frame'] * fp)
+        if sig and sec != last:
+            last = sec
+            print(f'{sec:4d} s  ' + '  '.join(f'#{t.id} {t.range:.1f} m {t.vr_pred():+.1f} m/s helices '
+                                             f'{sig[t.id]:.2f}' for t in tracks if t.id in sig))
+    if a.image is not None:
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        i = have[min(a.image, len(have) - 1)]
+        m = md.to_matrix(frames[i]['heatmap'], geo)
+        v = geo.velocities()
+        plt.figure(figsize=(7, 6))
+        plt.imshow(m, aspect='auto', origin='lower', cmap='viridis',
+                   extent=[v[0], v[-1], 0, geo.n_range * geo.range_res])
+        plt.xlabel('vitesse (m/s)')
+        plt.ylabel('distance (m)')
+        plt.title(f'trame {frames[i]["frame"]} - carte distance-vitesse')
+        plt.colorbar(label='log2 amplitude (brut)')
+        out = os.path.splitext(a.fichier)[0] + f'_carte_{frames[i]["frame"]}.png'
+        plt.savefig(out, dpi=110, bbox_inches='tight')
+        print(f'image : {out}')
+
+
 def cmd_feas(a):
     kw = {}
     if a.snr is not None:
@@ -175,7 +223,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     def common(p):
-        p.add_argument('--profil', default='humain', choices=['humain', 'drone'])
+        p.add_argument('--profil', default='humain', choices=PROFILE_NAMES)
         p.add_argument('--roi-x', type=float, nargs=2, metavar=('GAUCHE', 'DROITE'))
         p.add_argument('--roi-y', type=float, nargs=2, metavar=('MIN', 'MAX'))
 
@@ -192,9 +240,12 @@ def main(argv=None):
     p = sub.add_parser('sim'); common(p)
     p.add_argument('--scenario', default='couloir', choices=list(sim.SCENARIOS))
     p.add_argument('--graines', type=int, default=3)
-    p = sub.add_parser('cfg'); p.add_argument('profil_cfg', choices=['humain', 'drone'])
+    p = sub.add_parser('cfg'); p.add_argument('profil_cfg', choices=PROFILE_NAMES)
+    p = sub.add_parser('heatmap', help='indice helices + image de la carte distance-vitesse')
+    p.add_argument('fichier'); p.add_argument('--image', type=int, metavar='N',
+                                             help='enregistrer l image de la N-ieme carte')
     p = sub.add_parser('ihm', help='camera + YOLO (SkyLock_Humain_Drone) couplee au suivi radar')
-    p.add_argument('--profil', default='humain', choices=['humain', 'drone'])
+    p.add_argument('--profil', default='humain', choices=PROFILE_NAMES)
     p.add_argument('--roi-x', type=float, nargs=2, metavar=('GAUCHE', 'DROITE'))
     p.add_argument('--x-sign', type=float, default=-1.0)
     p = sub.add_parser('feasibility')
@@ -214,6 +265,8 @@ def main(argv=None):
         cmd_sim(a)
     elif a.cmd == 'cfg':
         cmd_cfg(a)
+    elif a.cmd == 'heatmap':
+        cmd_heatmap(a)
     elif a.cmd == 'ihm':
         import ihm_fusion
         args = ['--profil', a.profil, '--x-sign', str(a.x_sign)]

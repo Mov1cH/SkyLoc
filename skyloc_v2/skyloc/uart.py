@@ -3,6 +3,9 @@
 Format de sortie de la demo Out-Of-Box (mmWave SDK 3.x) :
   entete 40 octets (magic + 8 uint32) puis des TLV.
   TLV 1 : points detectes, 4 float32 par point (x, y, z, vitesse radiale)
+  TLV 5 : carte distance-vitesse (si guiMonitor la demande), un uint16 par case, en log2 de
+          l'amplitude ; dimensions (cases distance x cases Doppler) a lire dans la configuration
+          (skyloc/microdoppler.py). Gardee brute ici dans trame['heatmap'].
   TLV 7 : side info, 2 uint16 par point (SNR, bruit) en 0.1 dB
 """
 import struct
@@ -17,9 +20,11 @@ DATA_BAUD = 921600
 
 
 def decode_frame(payload, frame_num, n_tlv, x_sign=1.0, v_sign=1.0):
-    """Renvoie {'frame': n, 'points': array (N,5) = x, y, z, v, snr}."""
+    """Renvoie {'frame': n, 'points': array (N,5) = x, y, z, v, snr}, plus 'heatmap' (uint16 a plat)
+    si la trame contient la carte distance-vitesse."""
     xyzv = np.zeros((0, 4))
     snr = None
+    heat = None
     off = 0
     for _ in range(n_tlv):
         if off + 8 > len(payload):
@@ -31,6 +36,8 @@ def decode_frame(payload, frame_num, n_tlv, x_sign=1.0, v_sign=1.0):
         if ttype == 1:
             n = len(body) // 16
             xyzv = np.frombuffer(body[:n * 16], dtype='<f4').reshape(n, 4).astype(float)
+        elif ttype == 5 and len(body) == tlen and tlen >= 2:
+            heat = np.frombuffer(body[:tlen // 2 * 2], dtype='<u2').copy()
         elif ttype == 7:
             n = len(body) // 4
             snr = np.frombuffer(body[:n * 4], dtype='<u2').reshape(n, 2)[:, 0] * 0.1
@@ -41,7 +48,10 @@ def decode_frame(payload, frame_num, n_tlv, x_sign=1.0, v_sign=1.0):
     if n:
         pts[:, 0] *= x_sign
         pts[:, 3] *= v_sign
-    return {'frame': int(frame_num), 'points': pts}
+    fr = {'frame': int(frame_num), 'points': pts}
+    if heat is not None:
+        fr['heatmap'] = heat
+    return fr
 
 
 def split_frames(buf, **kw):
@@ -65,14 +75,19 @@ def split_frames(buf, **kw):
         buf = buf[total:]
 
 
-def encode_frame(points, frame_num):
-    """Inverse de decode_frame (tests et simulation)."""
+def encode_frame(points, frame_num, heatmap=None):
+    """Inverse de decode_frame (tests et simulation). heatmap : uint16, n'importe quelle forme."""
     pts = np.asarray(points, float).reshape(-1, 5)
     t1 = pts[:, :4].astype('<f4').tobytes()
     t7 = np.column_stack([np.round(pts[:, 4] * 10), np.zeros(len(pts))]).astype('<u2').tobytes()
     tlvs = struct.pack('<II', 1, len(t1)) + t1 + struct.pack('<II', 7, len(t7)) + t7
+    n_tlv = 2
+    if heatmap is not None:
+        t5 = np.asarray(heatmap).astype('<u2').tobytes()
+        tlvs += struct.pack('<II', 5, len(t5)) + t5
+        n_tlv = 3
     total = HEADER_LEN + len(tlvs)
-    head = MAGIC + struct.pack('<8I', 0x0306, total, 0x1843, frame_num, 0, len(pts), 2, 0)
+    head = MAGIC + struct.pack('<8I', 0x0306, total, 0x1843, frame_num, 0, len(pts), n_tlv, 0)
     return head + tlvs
 
 

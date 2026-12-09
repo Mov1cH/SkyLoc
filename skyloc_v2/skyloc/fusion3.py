@@ -37,6 +37,17 @@ W_CAM_DRONE = 1.5         # cadre YOLO « drone » associe a la piste (angle ET 
 W_CAM_CONF = 0.9          # ... + 0.9 x logit(confiance YOLO), borne a [-1, 3]
 W_CAM_PERSON = -3.0       # cadre « humain » associe a la piste
 W_AUDIO = 1.0             # x logit(p audio lissee), borne a [-3, 4], partage entre les pistes
+# helices dans la carte distance-vitesse (skyloc/microdoppler.py, profil drone_doppler) :
+# indice <= PROP_LO -> W_PROP_NEG, >= PROP_HI -> W_PROP_POS, lineaire entre les deux.
+# Cale sur cartes simulees (personne/bruit <= ~1, drone 14-17 dB >= ~1,15) : A RECALER sur votre drone.
+PROP_LO, PROP_HI = 0.7, 1.3
+W_PROP_NEG, W_PROP_POS = -0.5, 2.5
+
+
+def prop_llr(s):
+    """Indice helices -> preuve (log-odds)."""
+    a = clip((s - PROP_LO) / (PROP_HI - PROP_LO), 0.0, 1.0)
+    return W_PROP_NEG + a * (W_PROP_POS - W_PROP_NEG)
 
 
 def logit(p):
@@ -172,8 +183,9 @@ class ThreeWayFusion:
         self._t = now
         return dt
 
-    def update(self, tracks, dets, audio, now, w=1280, h=720, hfov_deg=70.0):
-        """tracks : pistes radar confirmees ; dets : cadres YOLO ; audio : AudioEvent ou None."""
+    def update(self, tracks, dets, audio, now, w=1280, h=720, hfov_deg=70.0, prop=None):
+        """tracks : pistes radar confirmees ; dets : cadres YOLO ; audio : AudioEvent ou None ;
+        prop : {id de piste: indice helices} (microdoppler.track_signatures), ou None."""
         dt = self._dt(now)
         audio_ok = audio is not None and 0.0 <= now - audio.t <= AUDIO_TIMEOUT
         target_p = audio.p_drone if audio_ok else 0.0
@@ -195,6 +207,7 @@ class ThreeWayFusion:
         scores, alive = [], set()
         for t in tracks:
             parts = {'radar': W_RADAR_HIGH if t.alt > self.min_alt else W_RADAR_LOW,
+                     'helices': prop_llr(prop[t.id]) if prop and t.id in prop else 0.0,
                      'cam': 0.0, 'audio': 0.0}
             if id(t) in conf_drone:
                 parts['cam'] += W_CAM_DRONE + W_CAM_CONF * clip(logit(conf_drone[id(t)]), -1.0, 3.0)
@@ -253,21 +266,25 @@ def run_sim(seconds=48.0, verbose=True):
             line = f'{t:5.1f}s  audio {res.audio_p:4.2f}  etat {res.state:<10}'
             if best:
                 line += (f'  piste #{best.id} p={best.p:4.2f} {best.verdict:<8} radar '
-                         f'{best.parts["radar"]:+.1f} cam {best.parts["cam"]:+.1f} '
-                         f'audio {best.parts["audio"]:+.1f}')
+                         f'{best.parts["radar"]:+.1f} helices {best.parts["helices"]:+.1f} '
+                         f'cam {best.parts["cam"]:+.1f} audio {best.parts["audio"]:+.1f}')
             print(line)
     return out
 
 
 def run_live(a):
-    """Radar reel + audio reel, affichage texte (la camera passe par ihm_fusion.py)."""
+    """Radar reel + audio reel (+ helices si profil drone_doppler), affichage texte
+    (la camera passe par ihm_fusion.py)."""
     import queue
-    from . import profiles, radar_config, uart
+    from . import microdoppler, profiles, radar_config, uart
     prof = profiles.get(a.profil)
     path = fusion.profile_cfg_path(a.profil)
     text = open(path).read() if path else radar_config.cfg_text(prof.radar, title=f'profil {a.profil}')
     rt = fusion.RadarTracking(a.profil, frame_period=fusion.frame_period_from_cfg(text.splitlines()))
     fu = ThreeWayFusion(rt.prof.drone_min_alt)
+    geo = microdoppler.geometry_from_cfg(text)
+    print(f'[RADAR] carte distance-vitesse : {geo}' if geo else
+          '[RADAR] pas de carte distance-vitesse (profil drone_doppler pour voir les helices)')
     link = AudioLink(a.audio_port).start()
     q, stop = queue.Queue(), threading.Event()
     threading.Thread(target=uart.live_source, daemon=True,
@@ -278,12 +295,15 @@ def run_live(a):
             fr = q.get()
             tracks = rt.step(fr['frame'], fr['points'])
             now = time.monotonic()
-            res = fu.update(tracks, [], link.latest(), now)
+            prop = microdoppler.track_signatures(fr.get('heatmap'), geo, tracks)
+            res = fu.update(tracks, [], link.latest(), now, prop=prop)
             if now - last >= 1.0:
                 last = now
                 print(f'etat {res.state:<10} audio {res.audio_p:4.2f}'
                       f'{"" if res.audio_ok else " (perdu)"} | '
-                      + ' '.join(f'#{s.id}:{s.verdict}({s.p:.2f})' for s in res.scores))
+                      + ' '.join(f'#{s.id}:{s.verdict}({s.p:.2f})'
+                                 + (f' helices {prop[s.id]:.2f}' if s.id in prop else '')
+                                 for s in res.scores))
     except KeyboardInterrupt:
         pass
     finally:

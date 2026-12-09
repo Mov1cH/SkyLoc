@@ -18,6 +18,8 @@ class RadarNeed:
     static_removal: bool = False  # suppression du fouillis immobile DANS la carte
     fov_az_deg: float = 60.0
     fov_el_deg: float = 45.0
+    heatmap: bool = False     # envoyer la carte distance-vitesse (TLV 5) : signature des helices
+    max_loops: int = 128      # boucles Doppler max (limite la taille de la carte)
 
 
 @dataclass(frozen=True)
@@ -105,7 +107,17 @@ DRONE = Profile(
     drone_min_spread=99.0,   # off : signature d'helices invisible dans le nuage de points
 )
 
-PROFILES = {'humain': HUMAN, 'human': HUMAN, 'drone': DRONE}
+DRONE_DOPPLER = replace(
+    # Profil drone + carte distance-vitesse complete, pour voir les helices (skyloc/microdoppler.py).
+    # La carte passe par la liaison serie a 921600 bauds : 128 x 32 cases = 8 Ko par trame, d'ou
+    # 32 boucles au lieu de 64 (-3 dB de signal) et une trame d'environ 150 ms au lieu de 50.
+    # confirm_hits ramene a 3 trames pour garder ~0,5 s avant confirmation.
+    DRONE, name='drone_doppler',
+    radar=replace(DRONE.radar, heatmap=True, max_loops=32),
+    confirm_hits=3,
+)
+
+PROFILES = {'humain': HUMAN, 'human': HUMAN, 'drone': DRONE, 'drone_doppler': DRONE_DOPPLER}
 
 
 def get(name, **overrides):

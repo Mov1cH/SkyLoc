@@ -23,6 +23,21 @@ ADC_START_US = 5.0
 RAMP_MARGIN_US = 1.0
 CUBE_MAX_BYTES = 512 * 1024  # cube radar en memoire L3 (marge sous la limite de la puce)
 N_TX, N_RX = 3, 4           # TX0+TX2 azimut, TX1 elevation -> 12 antennes virtuelles
+DATA_BAUD = 921600          # port de donnees de la demo (meme valeur que uart.DATA_BAUD)
+UART_MARGIN = 1.5           # la trame doit durer 1,5 x le temps d'envoi sur la liaison serie
+POINTS_BYTES = 2000         # place reservee aux points + side info + stats dans une trame
+
+
+def heatmap_bytes(n_range, n_doppler):
+    """Taille de la carte distance-vitesse (TLV 5) : un uint16 par case."""
+    return n_range * n_doppler * 2
+
+
+def min_frame_ms_for_heatmap(n_range, n_doppler):
+    """Periode de trame minimale pour que la carte complete passe sur la liaison serie
+    (8 bits + start + stop = 10 bits par octet)."""
+    t = (heatmap_bytes(n_range, n_doppler) + POINTS_BYTES) * 10 / DATA_BAUD * UART_MARGIN
+    return math.ceil(t * 1000 / 10) * 10
 
 
 @dataclass
@@ -75,16 +90,24 @@ def design(need):
     t_loop = N_TX * (IDLE_US + ramp) * 1e-6
     # boucles : puissance de 2, cube <= limite memoire, occupation <= 50 % de la trame
     loops = 16
+    max_loops = min(128, getattr(need, 'max_loops', 128))
     while (loops * 2 * n * N_TX * N_RX * 4 <= CUBE_MAX_BYTES
-           and loops * 2 * t_loop * 1e3 <= 0.5 * need.frame_period_ms and loops < 128):
+           and loops * 2 * t_loop * 1e3 <= 0.5 * need.frame_period_ms and loops < max_loops):
         loops *= 2
+    frame_ms = need.frame_period_ms
+    if getattr(need, 'heatmap', False):
+        need_ms = min_frame_ms_for_heatmap(n, loops)
+        if need_ms > frame_ms:
+            w.append(f'carte distance-vitesse ({heatmap_bytes(n, loops) // 1024} Ko) : trame allongee '
+                     f'de {frame_ms:g} a {need_ms} ms pour la liaison serie')
+            frame_ms = need_ms
     max_range = 0.9 * fs * 1e3 * C / (2 * slope * 1e12)
     return ChirpDesign(
         n_samples=n, fs_ksps=int(fs), slope=round(slope, 2), idle_us=IDLE_US,
         adc_start_us=ADC_START_US, ramp_us=float(ramp), n_loops=loops,
-        frame_ms=need.frame_period_ms, max_range=max_range,
+        frame_ms=frame_ms, max_range=max_range,
         range_res=max_range / (0.9 * n), max_velocity=LAM / (4 * t_loop),
-        vel_res=LAM / (2 * loops * t_loop), duty=loops * t_loop * 1e3 / need.frame_period_ms,
+        vel_res=LAM / (2 * loops * t_loop), duty=loops * t_loop * 1e3 / frame_ms,
         warnings=w)
 
 
@@ -120,7 +143,8 @@ def cfg_text(need, d=None, title=''):
         'chirpCfg 0 0 0 0 0 0 0 1', 'chirpCfg 1 1 0 0 0 0 0 4', 'chirpCfg 2 2 0 0 0 0 0 2',
         f'frameCfg 0 2 {d.n_loops} 0 {d.frame_ms:g} 1 0',
         'lowPower 0 0',
-        'guiMonitor -1 1 0 0 0 0 1',
+        # guiMonitor : points, logMagRange, bruit, carte distance-azimut, carte DISTANCE-VITESSE, stats
+        f'guiMonitor -1 1 0 0 0 {1 if getattr(need, "heatmap", False) else 0} 1',
         f'cfarCfg -1 0 2 8 4 3 0 {need.cfar_db:g} 1',
         f'cfarCfg -1 1 0 4 2 3 1 {need.cfar_db:g} 1',
         'multiObjBeamForming -1 0 0.5',
