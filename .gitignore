@@ -15,4 +15,4 @@ yolo11s.pt
 yolo11m.pt
 
 # binaire des tests C du firmware
-skyloc_v2/firmware/stwin_audio/test/test_drone_audio
+skyloc_v2/firmware/audio_core/test/test_drone_audio

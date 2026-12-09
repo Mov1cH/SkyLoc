@@ -21,8 +21,10 @@ et la fusion continue avec le radar et la caméra seuls.
 
 ## Côté carte
 
-Étape 1, faite : `stwin_audio/` (détection par harmonicité, stabilité et décor appris, sans réseau
-de neurones). Voir `stwin_audio/README.md`.
+Étape 1, faite : détection par harmonicité, stabilité et décor appris, sans réseau de neurones.
+Le coeur commun est dans `audio_core/`, avec une couche par carte :
+- `stwin_audio/` : STWIN, micro intégré, USB CDC ;
+- `psoc62s4_audio/` : PSoC 62S4 Pioneer Kit, micro à brancher, UART du KitProg3.
 
 Étape 2, à faire : remplacer le calcul de `p_drone` par un petit CNN int8 (STM32Cube.AI / ST Edge AI)
 sur mel-spectrogramme, entraîné sur vos enregistrements (classes drone / voix / oiseau / vent / ambiant).

@@ -1,6 +1,6 @@
 """Chaine carte -> PC sans carte : un faux port serie (pty) remplace l'USB de la STWIN.
 
-Si le test C du firmware est compile (firmware/stwin_audio/test, `make`), ses vraies lignes $AUD
+Si le test C du firmware est compile (firmware/audio_core/test, `make`), ses vraies lignes $AUD
 sont envoyees ; sinon des lignes ecrites a la main. macOS / Linux uniquement (pty).
 """
 import os
@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from skyloc import fusion3 as f3  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-C_TEST = os.path.join(HERE, 'firmware', 'stwin_audio', 'test', 'test_drone_audio')
+C_TEST = os.path.join(HERE, 'firmware', 'audio_core', 'test', 'test_drone_audio')
 
 
 def firmware_lines(scenario):

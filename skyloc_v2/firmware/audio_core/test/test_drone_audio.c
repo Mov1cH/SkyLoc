@@ -3,7 +3,7 @@
  *   make test                     tous les scenarios, avec verdict
  *   ./test_drone_audio --lines drone    lignes $AUD brutes (pour tester la chaine Python)
  */
-#include "../core/drone_audio.h"
+#include "../src/drone_audio.h"
 
 #include <math.h>
 #include <stdio.h>

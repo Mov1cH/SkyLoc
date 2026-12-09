@@ -3,7 +3,7 @@
  *
  * Entree : PCM 16 bits mono a DA_FS Hz, par blocs de taille quelconque.
  * Sortie : une ligne "$AUD,<seq>,<p_drone 0..100>,<niveau_dB>,<f0_Hz>\r\n" toutes les
- *          DA_REPORT_MS millisecondes (protocole : ../PROTOCOLE_AUDIO.md).
+ *          DA_REPORT_MS millisecondes (protocole : ../../PROTOCOLE_AUDIO.md).
  *
  * Principe (etape 1, avant le reseau de neurones) : un drone produit un son
  *   - HARMONIQUE : raie a la frequence de passage des pales f0 (80-500 Hz) + harmoniques ;

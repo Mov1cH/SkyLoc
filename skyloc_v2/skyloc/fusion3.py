@@ -79,8 +79,11 @@ def parse_audio_line(line, now=None):
 
 
 class AudioLink:
-    """Lit les lignes $AUD d'une carte ST (STWIN, Nucleo...) en tache de fond.
-    port=None : premier port ST (VID 0x0483), distinct du radar (Silicon Labs / TI)."""
+    """Lit les lignes $AUD d'une carte audio (STWIN, PSoC 62S4...) en tache de fond.
+    port=None : premier port ST (VID 0x0483) ou KitProg3 Infineon/Cypress (VID 0x04B4),
+    distinct du radar (Silicon Labs / TI)."""
+
+    VIDS = (0x0483, 0x04B4)
 
     def __init__(self, port=None, baud=115200):
         self.port, self.baud = port, baud
@@ -89,11 +92,11 @@ class AudioLink:
         self._stop = threading.Event()
         self._th = threading.Thread(target=self._run, daemon=True)
 
-    @staticmethod
-    def find_port():
+    @classmethod
+    def find_port(cls):
         from serial.tools import list_ports
-        for p in list_ports.comports():
-            if p.vid == 0x0483:
+        for p in sorted(list_ports.comports(), key=lambda p: p.device):
+            if p.vid in cls.VIDS:
                 return p.device
         return None
 
@@ -111,7 +114,7 @@ class AudioLink:
         import serial
         port = self.port or self.find_port()
         if not port:
-            print('[AUDIO] aucune carte ST trouvee : donner --audio-port')
+            print('[AUDIO] aucune carte audio trouvee (ST ou KitProg3) : donner --audio-port')
             return
         with serial.Serial(port, self.baud, timeout=0.5) as s:
             print(f'[AUDIO] {port} @ {self.baud}')

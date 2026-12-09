@@ -4,9 +4,9 @@ La carte écoute avec son micro numérique (IMP34DT05) et envoie 5 fois par seco
 `$AUD,...` sur l'USB (protocole : `../PROTOCOLE_AUDIO.md`). Le PC la lit avec `skyloc/fusion3.py`.
 
 ```
-core/drone_audio.c/.h   détection, C portable (aucune dépendance à la carte) : testé sur PC
-stwin/app_audio.c/.h    couche carte : micro (BSP STWIN, DMA) + USB CDC
-test/                   tests du coeur sur PC (signaux synthétiques)
+../audio_core/src/      détection, C portable, commune à la STWIN et au PSoC : testée sur PC
+../audio_core/test/     tests du coeur sur PC (signaux synthétiques)
+stwin/app_audio.c/.h    couche carte STWIN : micro (BSP STWIN, DMA) + USB CDC
 ```
 
 ## Comment le drone est reconnu (étape 1, sans réseau de neurones)
@@ -40,7 +40,7 @@ par être appris comme décor (le décor monte d'environ 0,2 dB/s).
 ## Tester sur PC (sans carte)
 
 ```bash
-cd firmware/stwin_audio/test
+cd firmware/audio_core/test
 make test                              # les 7 scénarios
 ./test_drone_audio --lines drone       # les lignes $AUD que la carte enverrait
 ```
@@ -53,7 +53,7 @@ La couche carte a seulement été vérifiée en syntaxe, contre des en-têtes fa
 1. Partir d'un projet STWIN qui a déjà le BSP audio et l'USB CDC. Le plus simple : un exemple
    de STSW-STWINKT01 ou de FP-SNS-DATALOG1 qui utilise le micro, ou un projet CubeMX pour
    STM32L4R9ZIJx avec USB_DEVICE en classe CDC et le dossier `Drivers/BSP/STWIN`.
-2. Ajouter `core/` et `stwin/` aux sources et aux chemins d'inclusion.
+2. Ajouter `../audio_core/src/` et `stwin/` aux sources et aux chemins d'inclusion.
 3. Dans `main.c` : `#include "app_audio.h"`, puis `app_audio_init();` dans `USER CODE BEGIN 2`
    et `app_audio_loop();` dans le `while (1)`.
 4. Ouvrir `STWIN_audio.h` et vérifier les noms marqués **VERIFIER** en haut de `app_audio.c` :
