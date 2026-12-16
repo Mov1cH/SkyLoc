@@ -1,16 +1,38 @@
 # SkyLoc v2 — radar AWR1843BOOST (personnes et drones)
 
-Réécriture complète de `human_tracker.py` / `drone_tracker.py`, qui restent inchangés dans le dossier parent.
+Réécriture complète de `human_tracker.py` / `drone_tracker.py` (retirés du dépôt, toujours dans l'historique git).
 
 ## Installation (une fois)
 
+Toutes les dépendances (radar seul + IHM caméra / YOLO) sont dans `requirements.txt`, à la racine du dépôt.
+
+macOS / Linux :
+
 ```bash
-cd ~/Documents/SkyLoc
-source venv/bin/activate          # le même environnement que pour l'ancienne version
-cd skyloc_v2
+git clone https://github.com/Mov1cH/SkyLoc.git
+cd SkyLoc
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-python -m unittest discover tests # 15 tests, sans la carte
+cd skyloc_v2
+python -m unittest discover tests # 39 tests, sans la carte
 ```
+
+Windows (invite de commandes `cmd`) :
+
+```bat
+git clone https://github.com/Mov1cH/SkyLoc.git
+cd SkyLoc
+py -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+cd skyloc_v2
+python -m unittest discover tests
+```
+
+Sous Windows, la carte radar a besoin du pilote TI XDS110 (installé avec UniFlash ou Code Composer Studio).
+
+À chaque nouveau terminal, réactiver l'environnement avant de lancer `python run.py ...`.
 
 ## Utilisation
 

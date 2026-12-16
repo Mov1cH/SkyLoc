@@ -1,0 +1,32 @@
+# SkyLoc : toutes les dépendances Python (radar seul + IHM caméra / YOLO)
+#
+# Installation, depuis ce dossier :
+#   Windows      : py -m venv venv          puis  venv\Scripts\activate
+#   macOS/Linux  : python3 -m venv venv     puis  source venv/bin/activate
+#   puis partout : pip install -r requirements.txt
+#
+# Prérequis :
+#   - Python 64 bits, 3.11 ou plus récent
+#   - Windows : pilote TI XDS110 (installé avec UniFlash ou Code Composer Studio),
+#     sinon la carte AWR1843BOOST n'apparaît pas dans les ports COM
+#   - ports non trouvés : python run.py live --cfg-port COM3 --data-port COM4
+#     (numéros à lire dans le Gestionnaire de périphériques)
+#   - caméra : le numéro change d'un PC à l'autre (0, 1...) ; iPhone via Camo
+#   - garder les dossiers skyloc_v2 et SkyLock_Humain_Drone côte à côte
+
+# --- Radar : run.py live, replay, eval, sim, cfg, heatmap, feasibility ---
+numpy>=2.0
+scipy>=1.13
+scikit-learn>=1.5
+pandas>=2.2
+matplotlib>=3.9          # image de la commande heatmap
+pyserial>=3.5            # liaison USB avec la carte AWR1843BOOST
+pyqtgraph>=0.13.7
+
+# --- Fenêtres : radar seul et IHM ---
+PySide6>=6.7
+
+# --- IHM caméra + YOLO : run.py ihm (et entraînement dans SkyLock_Humain_Drone) ---
+opencv-python>=4.10
+ultralytics>=8.3         # YOLO, installe aussi torch et torchvision
+pygrabber>=0.2; sys_platform == "win32"   # noms des caméras, Windows seulement
