@@ -16,3 +16,6 @@ yolo11m.pt
 
 # binaire des tests C du firmware
 skyloc_v2/firmware/audio_core/test/test_drone_audio
+
+# anciens trackers et sessions archives en local
+_archive_avant_menage/
